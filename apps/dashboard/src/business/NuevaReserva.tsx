@@ -260,6 +260,9 @@ function NuevaReservaCitas() {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [confirming, setConfirming] = useState<string[] | null>(null);
   const durationMin = services?.find((s) => s.id === serviceId)?.duration_min ?? 0;
+  // Servicios con opción online: hay que elegir presencial u online.
+  const asksModality = !!services?.find((s) => s.id === serviceId)?.online_available;
+  const [modality, setModality] = useState<"presencial" | "online" | "">("");
   // En «Otra hora» hay que decir con quién; si solo hay una profesional, es ella.
   const freeProfessionalId = professionalId || (serviceProfessionals.length === 1 ? serviceProfessionals[0].id : "");
   const needsProfessional = freeTime && serviceProfessionals.length > 1 && !professionalId;
@@ -296,6 +299,7 @@ function NuevaReservaCitas() {
       p_name: form.name.trim(), p_last_name: form.last_name.trim(),
       p_phone: form.phone.trim(), p_email: form.email.trim(),
       p_notes: form.notes.trim() || undefined,
+      p_modality: asksModality && modality ? modality : undefined,
     };
     const { data, error } = freeTime
       ? await supabase.rpc("create_manual_booking_free_time", {
@@ -333,7 +337,7 @@ function NuevaReservaCitas() {
   }
 
   const timeOk = freeTime ? !!freeISO && !needsProfessional : !!slot;
-  const valid = serviceId && timeOk && form.name.trim() && form.phone.trim() && (!needsConsent || consentOk);
+  const valid = serviceId && timeOk && form.name.trim() && form.phone.trim() && (!needsConsent || consentOk) && (!asksModality || !!modality);
   if (ok) return <Done locator={ok} emailStatus={emailStatus} />;
 
   return (
@@ -354,6 +358,19 @@ function NuevaReservaCitas() {
                 {serviceProfessionals.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </>
+          )}
+          {serviceId && asksModality && (
+            <div className="mt-4">
+              <label className="label">Modalidad *</label>
+              <div className="flex gap-2" role="radiogroup" aria-label="Modalidad">
+                {(["presencial", "online"] as const).map((m) => (
+                  <button key={m} type="button" role="radio" aria-checked={modality === m} onClick={() => setModality(m)}
+                    className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${modality === m ? "bg-brand-500 text-white border-brand-500" : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700"}`}>
+                    {m === "online" ? "Online" : "Presencial"}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
           {serviceId && (
             <div className="flex gap-2 mt-4" role="group" aria-label="Cómo elegir la hora">

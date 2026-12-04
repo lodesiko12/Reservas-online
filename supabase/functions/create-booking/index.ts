@@ -31,7 +31,11 @@ type Body = {
   consent?: boolean;
   // conformidad opcional (casilla aparte) para recibir la peticion de resena por correo.
   review_consent?: boolean;
+  // modalidad de la sesión en servicios con opción online.
+  modality?: string;
 };
+
+const MODALITY_LABEL: Record<string, string> = { presencial: "Presencial", online: "Online" };
 
 Deno.serve(async (req) => {
   const pre = handleOptions(req);
@@ -93,6 +97,9 @@ Deno.serve(async (req) => {
     if (!isUuid(service_id)) return json({ error: "Falta el servicio." }, 400);
     if (body.professional_id && !isUuid(body.professional_id)) return json({ error: "Profesional no válido." }, 400);
     if (orderMode && !isUuid(body.option_id)) return json({ error: "Elige un sabor." }, 400);
+    if (body.modality !== undefined && body.modality !== "presencial" && body.modality !== "online") {
+      return json({ error: "Modalidad no válida." }, 400);
+    }
   }
 
   // 1) Crear la reserva (re-valida disponibilidad/aforo bajo lock dentro del RPC).
@@ -121,6 +128,7 @@ Deno.serve(async (req) => {
         p_channel: "web",
         p_professional_id: body.professional_id || undefined,
         p_option_id: orderMode ? body.option_id : undefined,
+        p_modality: body.modality,
       });
 
   if (error) {
@@ -162,9 +170,11 @@ Deno.serve(async (req) => {
       : supabase.from("services").select("name, size_label").eq("id", service_id!).single(),
     supabase.from("business_integrations").select("email_from, resend_api_key").eq("business_id", business_id).maybeSingle(),
   ]);
+  const svcName = (svc as { name: string } | null)?.name ?? null;
+  const modalityLabel = booking.modality ? MODALITY_LABEL[booking.modality] : null;
   const serviceLabel = isRestaurant
     ? `Mesa · ${party_size} comensales`
-    : (svc as { name: string } | null)?.name ?? null;
+    : svcName && modalityLabel ? `${svcName} · ${modalityLabel}` : svcName;
 
   const widgetUrl = Deno.env.get("WIDGET_URL");
   const manageUrl = widgetUrl && biz
@@ -247,5 +257,6 @@ Deno.serve(async (req) => {
     option_label: booking.option_label ?? null,
     size_label: (svc as { size_label?: string | null } | null)?.size_label ?? null,
     order_mode: orderMode,
+    modality: booking.modality ?? null,
   });
 });

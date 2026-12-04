@@ -36,7 +36,11 @@ export type PublicService = {
   size_key: string | null;
   size_label: string | null;
   option_group: string | null;
+  /** El servicio admite sesión online (el widget pregunta presencial u online). */
+  online_available: boolean;
 };
+
+export type Modality = "presencial" | "online";
 
 export type PublicOption = {
   id: string;
@@ -163,6 +167,8 @@ export type BookingInput = {
   consent?: boolean;
   /** true = marcó la casilla opcional de petición de reseña por correo. */
   review_consent?: boolean;
+  /** Solo en servicios con opción online. */
+  modality?: Modality;
 };
 
 export type BookingResult = {
@@ -175,6 +181,7 @@ export type BookingResult = {
   option_label?: string | null;
   size_label?: string | null;
   order_mode?: boolean;
+  modality?: Modality | null;
 };
 
 /** Crea la reserva a través de la Edge Function (envía también el email). */

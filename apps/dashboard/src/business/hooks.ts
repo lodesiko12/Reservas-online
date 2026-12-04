@@ -87,14 +87,14 @@ export function useBookings(fromISO: string, toISO: string) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("bookings")
-        .select("*, services(name, price, size_label, size_key), professionals(name, color), dining_tables(name), dining_table_combos(name)")
+        .select("*, services(name, price, size_label, size_key, online_available), professionals(name, color), dining_tables(name), dining_table_combos(name)")
         .eq("business_id", bid)
         .gte("starts_at", fromISO)
         .lt("starts_at", toISO)
         .order("starts_at");
       if (error) throw error;
       return data as unknown as (Booking & {
-        services: { name: string; price: number | null; size_label: string | null; size_key: string | null } | null;
+        services: { name: string; price: number | null; size_label: string | null; size_key: string | null; online_available: boolean } | null;
         professionals: { name: string; color: string } | null;
         dining_tables: { name: string } | null;
         dining_table_combos: { name: string | null } | null;

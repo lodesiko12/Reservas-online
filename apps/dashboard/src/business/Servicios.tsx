@@ -369,7 +369,7 @@ function ServicesSection() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {services.map((s) => (
                 <tr key={s.id} className="hover:bg-slate-50 dark:hover:bg-slate-800">
-                  <td className="px-5 py-3 font-medium">{s.name}</td>
+                  <td className="px-5 py-3 font-medium">{s.name}{s.online_available && <span className="badge ml-2 bg-sky-100 text-sky-700">También online</span>}</td>
                   <td className="px-5 py-3">{formatDuration(s.duration_min)}{s.buffer_min ? ` (+${s.buffer_min})` : ""}</td>
                   <td className="px-5 py-3">{s.price != null ? formatCurrency(s.price) : "—"}</td>
                   <td className="px-5 py-3">
@@ -414,6 +414,7 @@ function ServiceModal({ bid, service, pros, onClose, onSaved }: {
   const [form, setForm] = useState({
     name: service?.name ?? "", duration_min: service?.duration_min ?? 30, buffer_min: service?.buffer_min ?? 0,
     price: service?.price?.toString() ?? "", is_active: service?.is_active ?? true,
+    online_available: service?.online_available ?? false,
   });
   const [professionalIds, setProfessionalIds] = useState<string[]>([]);
   const [wins, setWins] = useState<Win[]>([]);
@@ -445,7 +446,7 @@ function ServiceModal({ bid, service, pros, onClose, onSaved }: {
     if (!parsed.success) { setError(firstIssue(parsed.error)); return; }
     setError(null);
     setBusy(true);
-    const payload = { business_id: bid, ...parsed.data, is_active: form.is_active };
+    const payload = { business_id: bid, ...parsed.data, is_active: form.is_active, online_available: form.online_available };
     let sid = service?.id;
     if (!sid) {
       const { data } = await supabase.from("services").insert(payload).select().single();
@@ -491,6 +492,7 @@ function ServiceModal({ bid, service, pros, onClose, onSaved }: {
           <p className="text-xs text-slate-400 dark:text-slate-500 mb-2">Si lo dejas vacío, el servicio se ofrece en todo el horario del negocio.</p>
           {loaded ? <WindowsEditor wins={wins} onChange={setWins} /> : <Spinner />}
         </div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.online_available} onChange={(e) => setForm({ ...form, online_available: e.target.checked })} /> Se puede hacer online (al reservar se pregunta presencial u online)</label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Activo</label>
         {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</div>}
         <div className="flex justify-end gap-2"><button className="btn-ghost" onClick={onClose}>Cancelar</button><button className="btn-primary" disabled={!form.name.trim() || busy} onClick={save}>Guardar</button></div>

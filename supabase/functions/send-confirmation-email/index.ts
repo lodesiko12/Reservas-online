@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
   // que solo la ve quien pertenece al negocio dueño de la reserva.
   const { data: b, error } = await asCaller
     .from("bookings")
-    .select("locator, starts_at, customer_name, customer_email, business_id, service_id, status, option_label")
+    .select("locator, starts_at, customer_name, customer_email, business_id, service_id, status, option_label, modality")
     .eq("locator", locator)
     .maybeSingle();
   if (error || !b) return json({ error: "Reserva no encontrada." }, 404);
@@ -65,7 +65,9 @@ Deno.serve(async (req) => {
 
   const mail = buildConfirmationEmail({
     businessName: biz?.name ?? "Reserva",
-    serviceName: (svc as any)?.name ?? null,
+    serviceName: (svc as any)?.name
+      ? `${(svc as any).name}${b.modality ? ` · ${b.modality === "online" ? "Online" : "Presencial"}` : ""}`
+      : null,
     startsAt: b.starts_at,
     timezone: biz?.timezone ?? "Europe/Madrid",
     locator: b.locator,

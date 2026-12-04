@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   fetchBusiness, fetchServices, fetchSlots, fetchAvailableDays, createBooking,
-  type PublicBusiness, type PublicService, type PublicProfessional, type Slot, type BookingResult,
+  type PublicBusiness, type PublicService, type PublicProfessional, type Slot, type BookingResult, type Modality,
 } from "./api";
 import {
   formatCurrency, formatDuration, formatDate, formatTime,
@@ -86,6 +86,8 @@ export default function App({ slug, initialView, initialLocator }: Props) {
     </div>
   );
 }
+
+const MODALITY_LABEL: Record<Modality, string> = { presencial: "Presencial", online: "Online" };
 
 type Step = "service" | "professional" | "when" | "form" | "done";
 
@@ -310,6 +312,7 @@ function BookingFlow({ business, onLookup }: { business: PublicBusiness; onLooku
             <div className="line"><span className="k">Servicio</span><span>{result.service_name}</span></div>
             <div className="line"><span className="k">Fecha</span><span>{formatDate(result.starts_at, business.timezone)}</span></div>
             <div className="line"><span className="k">Hora</span><span>{formatTime(result.starts_at, business.timezone)}</span></div>
+            {result.modality && <div className="line"><span className="k">Sesión</span><span>{MODALITY_LABEL[result.modality]}</span></div>}
           </div>
           <p className="hint">Guarda tu código localizador para consultar o cancelar tu reserva.</p>
         </div>
@@ -342,6 +345,8 @@ function FormStep({
   const [notes, setNotes] = useState("");
   const [consent, setConsent] = useState(false);
   const [reviewConsent, setReviewConsent] = useState(false);
+  // Servicios con opción online: el paciente elige cómo quiere la sesión (obligatorio).
+  const [modality, setModality] = useState<Modality | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Solo en reservas de citas (no restaurante ni encargos, que tienen su propio formulario).
@@ -349,7 +354,8 @@ function FormStep({
   // Casilla opcional (sin marcar, no bloquea la reserva) para la petición de reseña por correo.
   const asksReview = business.review_consent_required && !business.order_mode;
   const validation = validateBookingContact({ name, lastName, phone, email, notes });
-  const valid = validation.success && (!needsConsent || consent);
+  const asksModality = service.online_available;
+  const valid = validation.success && (!needsConsent || consent) && (!asksModality || !!modality);
 
   async function submit() {
     onError(null);
@@ -359,6 +365,10 @@ function FormStep({
     }
     if (needsConsent && !consent) {
       onError("Para reservar debes aceptar el consentimiento de confidencialidad.");
+      return;
+    }
+    if (asksModality && !modality) {
+      onError("Elige si quieres la sesión presencial u online.");
       return;
     }
     setSaving(true);
@@ -376,6 +386,7 @@ function FormStep({
         notes: c.notes || undefined,
         consent: needsConsent ? true : undefined,
         review_consent: asksReview && reviewConsent ? true : undefined,
+        modality: asksModality && modality ? modality : undefined,
       });
       onDone(r);
     } catch (e: any) {
@@ -397,6 +408,20 @@ function FormStep({
         <div className="line"><span className="k">Fecha</span><span>{formatDate(slot.slot_start, business.timezone)}</span></div>
         <div className="line"><span className="k">Hora</span><span>{formatTime(slot.slot_start, business.timezone)}</span></div>
       </div>
+
+      {asksModality && (
+        <div className="field" role="radiogroup" aria-label="Cómo prefieres la sesión">
+          <label>¿Cómo prefieres la sesión? *</label>
+          <div className="modality">
+            {(["presencial", "online"] as const).map((m) => (
+              <button key={m} type="button" role="radio" aria-checked={modality === m}
+                className={`slot ${modality === m ? "selected" : ""}`} onClick={() => setModality(m)}>
+                {MODALITY_LABEL[m]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="row2">
         <div className="field">

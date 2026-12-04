@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
   const to = new Date(Date.now() + FUTURE_DAYS * 86400000).toISOString();
   const { data: bookings, error } = await sb
     .from("bookings")
-    .select("id, starts_at, ends_at, customer_name, customer_last_name, status, updated_at, services(name)")
+    .select("id, starts_at, ends_at, customer_name, customer_last_name, status, updated_at, modality, services(name)")
     .eq("professional_id", pro.id)
     .eq("business_id", pro.business_id)
     .eq("type", "citas")
@@ -92,7 +92,9 @@ Deno.serve(async (req) => {
     const who = b.customer_last_name
       ? `${b.customer_name} ${initials(b.customer_last_name)}`.trim()
       : `${first} ${initials(rest.join(" "))}`.trim();
-    const svc = (b as any).services?.name as string | undefined;
+    const svcName = (b as any).services?.name as string | undefined;
+    const modality = b.modality === "online" ? "Online" : b.modality === "presencial" ? "Presencial" : "";
+    const svc = [svcName, modality].filter(Boolean).join(" · ") || undefined;
     lines.push(
       "BEGIN:VEVENT",
       `UID:${b.id}@turnigo.es`,

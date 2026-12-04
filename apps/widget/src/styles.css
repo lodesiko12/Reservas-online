@@ -85,6 +85,8 @@ body {
 }
 .field textarea { border-radius: min(var(--radius-ctl, 10px), 22px); }
 .field input:focus, .field textarea:focus { outline: 2px solid color-mix(in srgb, var(--primary) 40%, transparent); border-color: var(--primary); }
+.modality { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.modality .slot { margin: 0; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 /* Consentimiento de confidencialidad (casilla obligatoria) */

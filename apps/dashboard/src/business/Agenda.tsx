@@ -69,11 +69,13 @@ function tableLabel(b: any): string {
   if (b.table_combo_id) return b.dining_table_combos?.name ?? "Combinación";
   return b.dining_tables?.name ?? "Sin mesa";
 }
+const MODALITY_LABEL: Record<string, string> = { presencial: "Presencial", online: "Online" };
+
 function detail(b: any): string {
   if (b.option_label) return `${b.option_label}${b.services?.size_label ? ` · ${b.services.size_label}` : ""}`;
   return b.type === "restaurante"
     ? `${tableLabel(b)} · ${b.party_size} pers.`
-    : `${b.services?.name ?? ""}${b.professionals?.name ? ` · ${b.professionals.name}` : ""}`;
+    : `${b.services?.name ?? ""}${b.professionals?.name ? ` · ${b.professionals.name}` : ""}${b.modality === "online" ? " · Online" : ""}`;
 }
 
 export function Agenda() {
@@ -276,6 +278,7 @@ export function Agenda() {
                   </span>
                 )}
                 <span className={`badge ${b.channel === "web" ? "bg-brand-50 text-brand-700" : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"}`}>{b.channel}</span>
+                {b.modality && <span className={`badge ${b.modality === "online" ? "bg-sky-100 text-sky-700" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}>{MODALITY_LABEL[b.modality]}</span>}
                 {trackPayments && <PayBadge b={b} />}
                 <StatusBadge status={b.status} order={orderMode} />
               </div>
@@ -464,7 +467,7 @@ function WeekGrid({ weekDays, tz, bookings, today, onSelect, trackPayments, meet
                     className={`absolute left-1 right-1 rounded-lg px-2 py-1 text-left overflow-hidden shadow-sm hover:z-10 hover:shadow-md transition ${bs.className}`}
                     style={{ top, height, ...bs.style }}
                   >
-                    <div className="text-[11px] font-semibold leading-tight">{formatTime(b.starts_at, tz)}{trackPayments && payState(b) && <span className={payState(b) === "paid" ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}> {payState(b) === "paid" ? "€✓" : "€?"}</span>}</div>
+                    <div className="text-[11px] font-semibold leading-tight">{formatTime(b.starts_at, tz)}{b.modality === "online" && <span className="ml-1 rounded bg-sky-600 px-1 text-[9px] font-bold uppercase text-white">online</span>}{trackPayments && payState(b) && <span className={payState(b) === "paid" ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}> {payState(b) === "paid" ? "€✓" : "€?"}</span>}</div>
                     <div className="text-[11px] font-medium leading-tight truncate">{b.customer_name}</div>
                     {height > 44 && <div className="text-[10px] opacity-80 leading-tight truncate">{detail(b)}</div>}
                   </button>
@@ -626,6 +629,14 @@ function BookingModal({ booking, tz, trackPayments, onClose, onChanged }: {
     if (error) { alert(error.message); return; }
     qc.invalidateQueries(); onChanged();
   }
+  async function setModality(m: "presencial" | "online") {
+    setBusy(true);
+    const { error } = await supabase.from("bookings").update({ modality: m }).eq("id", booking.id);
+    setBusy(false);
+    if (error) { alert(error.message); return; }
+    syncGoogle("upsert");
+    qc.invalidateQueries(); onChanged();
+  }
   // Consentimiento de confidencialidad: constancia en la cita; se puede marcar a mano si faltó.
   const consentActive = !!business?.consent_required && booking.type === "citas";
   async function markConsent() {
@@ -684,6 +695,19 @@ function BookingModal({ booking, tz, trackPayments, onClose, onChanged }: {
           ? <Row k="Mesa" v={`${tableLabel(booking)} · ${booking.party_size} comensales`} />
           : <Row k="Servicio" v={booking.services?.name ?? "—"} />}
         {booking.professionals?.name && <Row k="Profesional" v={booking.professionals.name} />}
+        {booking.type === "citas" && (booking.modality || booking.services?.online_available) && (
+          <Row k="Modalidad" v={
+            <span className="inline-flex gap-1" role="radiogroup" aria-label="Modalidad">
+              {(["presencial", "online"] as const).map((m) => (
+                <button key={m} type="button" role="radio" aria-checked={booking.modality === m} disabled={busy}
+                  onClick={() => booking.modality !== m && setModality(m)}
+                  className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${booking.modality === m ? "bg-brand-500 text-white border-brand-500" : "border-slate-200 dark:border-slate-700"}`}>
+                  {MODALITY_LABEL[m]}
+                </button>
+              ))}
+            </span>
+          } />
+        )}
         <Row k={orderMode ? "Día de recogida" : "Fecha"} v={formatDate(booking.starts_at, tz)} />
         <Row k={orderMode ? "Hora de recogida" : "Hora"} v={orderMode ? formatTime(booking.starts_at, tz) : `${formatTime(booking.starts_at, tz)} – ${formatTime(booking.ends_at, tz)}`} />
         <Row k="Teléfono" v={booking.customer_phone ?? "—"} />

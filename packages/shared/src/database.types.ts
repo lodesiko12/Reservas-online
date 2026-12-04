@@ -1012,6 +1012,7 @@ export type Database = {
           google_event_id: string | null
           id: string
           locator: string
+          modality: string | null
           notes: string | null
           option_id: string | null
           option_label: string | null
@@ -1047,6 +1048,7 @@ export type Database = {
           google_event_id?: string | null
           id?: string
           locator: string
+          modality?: string | null
           notes?: string | null
           option_id?: string | null
           option_label?: string | null
@@ -1082,6 +1084,7 @@ export type Database = {
           google_event_id?: string | null
           id?: string
           locator?: string
+          modality?: string | null
           notes?: string | null
           option_id?: string | null
           option_label?: string | null
@@ -3323,6 +3326,7 @@ export type Database = {
           id: string
           is_active: boolean
           name: string
+          online_available: boolean
           option_group: string | null
           price: number | null
           size_key: string | null
@@ -3338,6 +3342,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           name: string
+          online_available?: boolean
           option_group?: string | null
           price?: number | null
           size_key?: string | null
@@ -3353,6 +3358,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           name?: string
+          online_available?: boolean
           option_group?: string | null
           price?: number | null
           size_key?: string | null
@@ -3661,6 +3667,7 @@ export type Database = {
           p_email: string
           p_last_name: string
           p_name: string
+          p_modality?: string
           p_notes?: string
           p_phone: string
           p_professional_id?: string
@@ -3669,13 +3676,14 @@ export type Database = {
         }
         Returns: Database["public"]["Tables"]["bookings"]["Row"]
       }
-      create_public_booking:{
+      create_public_booking: {
         Args: {
           p_business_id: string
           p_channel?: Database["public"]["Enums"]["booking_channel"]
           p_email: string
           p_last_name: string
           p_name: string
+          p_modality?: string
           p_notes?: string
           p_option_id?: string
           p_phone: string
