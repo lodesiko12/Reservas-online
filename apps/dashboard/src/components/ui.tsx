@@ -75,8 +75,8 @@ export function ConfirmDialog({ open, title, message, confirmLabel = "Eliminar",
   );
 }
 
-export type PaymentMethod = "bizum" | "efectivo";
-export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = { bizum: "Bizum", efectivo: "Efectivo" };
+export type PaymentMethod = "bizum" | "efectivo" | "tarjeta";
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = { bizum: "Bizum", efectivo: "Efectivo", tarjeta: "Tarjeta" };
 
 /** Pregunta cómo se ha cobrado una o varias sesiones; el método es obligatorio. */
 export function PaymentMethodDialog({ open, count, onPick, onCancel }: {
@@ -88,7 +88,8 @@ export function PaymentMethodDialog({ open, count, onPick, onCancel }: {
       <p className="text-sm text-slate-600 dark:text-slate-300 mb-5">
         {count === 1 ? "Elige el método de pago de la sesión." : `Elige el método de pago de las ${count} sesiones.`}
       </p>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
+        <button className="btn-primary" onClick={() => onPick("tarjeta")}>Tarjeta</button>
         <button className="btn-primary" onClick={() => onPick("bizum")}>Bizum</button>
         <button className="btn-primary" onClick={() => onPick("efectivo")}>Efectivo</button>
       </div>

@@ -111,7 +111,8 @@ export function Pagos() {
             <StatCard label={pendiente ? "Total pendiente" : "Total cobrado"} value={eur(total(all))} hint={withoutPrice ? "Hay servicios sin precio: no suman" : undefined} />
           </div>
           {!pendiente && (
-            <div className="grid sm:grid-cols-3 gap-3">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <StatCard label="Cobrado con tarjeta" value={eur(total(byMethod("tarjeta")))} hint={`${byMethod("tarjeta").length} sesiones`} />
               <StatCard label="Cobrado por Bizum" value={eur(total(byMethod("bizum")))} hint={`${byMethod("bizum").length} sesiones`} />
               <StatCard label="Cobrado en efectivo" value={eur(total(byMethod("efectivo")))} hint={`${byMethod("efectivo").length} sesiones`} />
               {byMethod(null).length > 0 && (
