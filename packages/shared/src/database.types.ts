@@ -1381,6 +1381,7 @@ export type Database = {
           online_orders: boolean
           online_booking_notifications: boolean
           whatsapp_inbox_enabled: boolean
+          whatsapp_provider: string
           order_mode: boolean
           primary_color: string
           reminder_lang: string
@@ -1413,6 +1414,7 @@ export type Database = {
           online_orders?: boolean
           online_booking_notifications?: boolean
           whatsapp_inbox_enabled?: boolean
+          whatsapp_provider?: string
           order_mode?: boolean
           primary_color?: string
           reminder_lang?: string
@@ -1445,6 +1447,7 @@ export type Database = {
           online_orders?: boolean
           online_booking_notifications?: boolean
           whatsapp_inbox_enabled?: boolean
+          whatsapp_provider?: string
           order_mode?: boolean
           primary_color?: string
           reminder_lang?: string
@@ -3453,6 +3456,7 @@ export type Database = {
           last_preview: string | null
           unread_count: number
           wa_id: string
+          zernio_conversation_id: string | null
         }
         Insert: {
           business_id: string
@@ -3466,6 +3470,7 @@ export type Database = {
           last_preview?: string | null
           unread_count?: number
           wa_id: string
+          zernio_conversation_id: string | null
         }
         Update: {
           business_id?: string
@@ -3479,6 +3484,7 @@ export type Database = {
           last_preview?: string | null
           unread_count?: number
           wa_id?: string
+          zernio_conversation_id?: string | null
         }
         Relationships: [
           {

@@ -4,6 +4,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { json, handleOptions } from "../_shared/cors.ts";
 import { sendWhatsAppText } from "../_shared/whatsapp.ts";
+import { zernioSendText } from "../_shared/zernio.ts";
 import { rateLimitHit, tooManyRequests } from "../_shared/rateLimit.ts";
 
 const WINDOW_MS = 24 * 3600 * 1000;
@@ -42,7 +43,7 @@ Deno.serve(async (req) => {
   // RLS: solo ve la conversación un miembro del negocio.
   const { data: conv } = await asUser
     .from("whatsapp_conversations")
-    .select("id, business_id, wa_id, last_inbound_at")
+    .select("id, business_id, wa_id, last_inbound_at, zernio_conversation_id")
     .eq("id", conversationId)
     .maybeSingle();
   if (!conv) return json({ error: "Conversación no encontrada." }, 404);
@@ -52,21 +53,32 @@ Deno.serve(async (req) => {
   }
 
   const [{ data: biz }, { data: integ }] = await Promise.all([
-    service.from("businesses").select("whatsapp_inbox_enabled").eq("id", conv.business_id).single(),
-    service.from("business_integrations").select("whatsapp_token, whatsapp_phone_number_id").eq("business_id", conv.business_id).maybeSingle(),
+    service.from("businesses").select("whatsapp_inbox_enabled, whatsapp_provider").eq("id", conv.business_id).single(),
+    service.from("business_integrations").select("whatsapp_token, whatsapp_phone_number_id, zernio_account_id").eq("business_id", conv.business_id).maybeSingle(),
   ]);
   if (!biz?.whatsapp_inbox_enabled) return json({ error: "El buzón de WhatsApp no está activado en este negocio." }, 400);
-  if (!integ?.whatsapp_token || !integ?.whatsapp_phone_number_id) {
+  const viaZernio = biz.whatsapp_provider === "zernio";
+  if (viaZernio && (!integ?.zernio_account_id || !conv.zernio_conversation_id)) {
+    return json({ error: "Esta conversación aún no está enlazada con WhatsApp. Contesta desde el móvil." }, 400);
+  }
+  if (!viaZernio && (!integ?.whatsapp_token || !integ?.whatsapp_phone_number_id)) {
     return json({ error: "Faltan el token o el Phone number ID de WhatsApp en Configuración." }, 400);
   }
 
   const now = new Date().toISOString();
   try {
-    const waId = await sendWhatsAppText(integ.whatsapp_token, integ.whatsapp_phone_number_id, conv.wa_id, text);
-    const { data: msg } = await service.from("whatsapp_messages").insert({
+    const waId = viaZernio
+      ? await zernioSendText(integ!.zernio_account_id!, conv.zernio_conversation_id!, text)
+      : await sendWhatsAppText(integ!.whatsapp_token!, integ!.whatsapp_phone_number_id!, conv.wa_id, text);
+    let { data: msg } = await service.from("whatsapp_messages").insert({
       business_id: conv.business_id, conversation_id: conv.id, direction: "out",
-      wa_message_id: waId, msg_type: "text", body: text, status: "sent", sent_by: uid,
+      wa_message_id: waId || null, msg_type: "text", body: text, status: "sent", sent_by: uid,
     }).select("id").single();
+    // El aviso de Zernio puede haber guardado ya este mensaje: solo se anota quién lo envió.
+    if (!msg && waId) {
+      ({ data: msg } = await service.from("whatsapp_messages").update({ sent_by: uid })
+        .eq("business_id", conv.business_id).eq("wa_message_id", waId).select("id").single());
+    }
     await service.from("whatsapp_conversations")
       .update({ last_message_at: now, last_preview: text.slice(0, 140) }).eq("id", conv.id);
     return json({ ok: true, message_id: msg?.id });

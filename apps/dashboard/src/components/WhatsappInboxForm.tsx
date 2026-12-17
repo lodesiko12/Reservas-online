@@ -18,6 +18,7 @@ export function WhatsappInboxForm({ businessId, onToast }: { businessId: string;
   const [hasToken, setHasToken] = useState(false);
   const [phoneId, setPhoneId] = useState("");
   const [verifyToken, setVerifyToken] = useState("");
+  const [viaZernio, setViaZernio] = useState(false);
   const [localToast, setLocalToast] = useState<string | null>(null);
   const webhookUrl = `${(import.meta as any).env.VITE_SUPABASE_URL}/functions/v1/whatsapp-webhook`;
 
@@ -33,6 +34,8 @@ export function WhatsappInboxForm({ businessId, onToast }: { businessId: string;
       setEnabled(row.enabled); setHasSecret(row.has_app_secret); setHasToken(row.has_token);
       setPhoneId(row.phone_number_id ?? ""); setVerifyToken(row.verify_token ?? "");
     }
+    const { data: biz } = await supabase.from("businesses").select("whatsapp_provider").eq("id", businessId).single();
+    setViaZernio(biz?.whatsapp_provider === "zernio");
     setLoaded(true);
   }
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [businessId]);
@@ -64,7 +67,14 @@ export function WhatsappInboxForm({ businessId, onToast }: { businessId: string;
         Activar la pestaña «Mensajes» (ver y contestar los WhatsApp que lleguen al número del negocio)
       </label>
 
-      {enabled && (
+      {enabled && viaZernio && (
+        <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4 text-sm">
+          <p className="font-semibold">Conectado mediante Zernio</p>
+          <p className="text-slate-500 dark:text-slate-400 mt-1">El número sigue funcionando en la app WhatsApp Business del móvil. No hay que configurar nada más aquí.</p>
+        </div>
+      )}
+
+      {enabled && !viaZernio && (
         <>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>

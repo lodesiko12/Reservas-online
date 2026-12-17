@@ -15,9 +15,14 @@ const TYPE_LABEL: Record<string, string> = {
   sticker: "Sticker", location: "Ubicación", other: "Mensaje no compatible",
 };
 
+/** Teléfono con «+»; si WhatsApp lo oculta, no hay número que mostrar. */
+function waLabel(waId: string): string {
+  return /^\d+$/.test(waId) ? `+${waId}` : "Número oculto";
+}
+
 function convTitle(c: WaConversation): string {
   if (c.customers) return [c.customers.full_name, c.customers.last_name].filter(Boolean).join(" ");
-  return c.contact_name || `+${c.wa_id}`;
+  return c.contact_name || waLabel(c.wa_id);
 }
 
 function fmtShort(iso: string, tz: string): string {
@@ -171,7 +176,7 @@ export function Mensajes() {
                 <div className="min-w-0 flex-1">
                   <div className="font-semibold truncate">{convTitle(selected)}</div>
                   <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                    +{selected.wa_id}{selected.customers && selected.contact_name ? ` · ${selected.contact_name}` : ""}
+                    {waLabel(selected.wa_id)}{selected.customers && selected.contact_name ? ` · ${selected.contact_name}` : ""}
                   </div>
                 </div>
                 <button className="btn-ghost text-xs" onClick={toggleArchive}>{selected.is_archived ? "Desarchivar" : "Archivar"}</button>

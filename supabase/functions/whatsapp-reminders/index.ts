@@ -8,6 +8,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { json, handleOptions } from "../_shared/cors.ts";
 import { sendWhatsApp } from "../_shared/whatsapp.ts";
+import { intlPhone, zernioSendTemplate } from "../_shared/zernio.ts";
 
 function fmtDate(iso: string, tz: string): string {
   return new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: tz }).format(new Date(iso));
@@ -35,7 +36,7 @@ Deno.serve(async (req) => {
   const { data: bookings, error } = await supabase
     .from("bookings")
     .select("id, business_id, starts_at, customer_name, customer_phone, " +
-            "businesses!inner(name, timezone, whatsapp_reminders_enabled, reminder_template_name, reminder_lang)")
+            "businesses!inner(name, timezone, whatsapp_reminders_enabled, reminder_template_name, reminder_lang, whatsapp_provider)")
     .eq("status", "confirmada")
     .eq("businesses.is_active", true) // un negocio desactivado no debe seguir enviando recordatorios
     .gte("starts_at", from)
@@ -44,11 +45,11 @@ Deno.serve(async (req) => {
 
   // Credenciales de WhatsApp por negocio (secretos, vía service_role).
   const businessIds = [...new Set((bookings ?? []).map((b) => b.business_id))];
-  const integMap = new Map<string, { whatsapp_token: string | null; whatsapp_phone_number_id: string | null }>();
+  const integMap = new Map<string, { whatsapp_token: string | null; whatsapp_phone_number_id: string | null; zernio_account_id: string | null }>();
   if (businessIds.length) {
     const { data: integs } = await supabase
       .from("business_integrations")
-      .select("business_id, whatsapp_token, whatsapp_phone_number_id")
+      .select("business_id, whatsapp_token, whatsapp_phone_number_id, zernio_account_id")
       .in("business_id", businessIds);
     for (const it of integs ?? []) integMap.set(it.business_id, it);
   }
@@ -66,7 +67,8 @@ Deno.serve(async (req) => {
     const integ = integMap.get(b.business_id);
     const token = integ?.whatsapp_token || envToken;
     const phoneId = integ?.whatsapp_phone_number_id || envPhoneId;
-    if (!token || !phoneId) { skipped++; continue; } // negocio sin WhatsApp configurado
+    const viaZernio = biz.whatsapp_provider === "zernio";
+    if (viaZernio ? !integ?.zernio_account_id : !token || !phoneId) { skipped++; continue; } // negocio sin WhatsApp configurado
 
     // ¿Ya se envió?
     const { data: existing } = await supabase
@@ -76,10 +78,14 @@ Deno.serve(async (req) => {
 
     const templateName = biz.reminder_template_name || Deno.env.get("WHATSAPP_TEMPLATE_NAME") || "recordatorio_cita";
     const lang = biz.reminder_lang || Deno.env.get("WHATSAPP_TEMPLATE_LANG") || "es";
-    const params = [b.customer_name, biz.name, fmtDate(b.starts_at, biz.timezone), fmtTime(b.starts_at, biz.timezone)];
+    const when = [fmtDate(b.starts_at, biz.timezone), fmtTime(b.starts_at, biz.timezone)];
+    // Por Zernio la plantilla no lleva el nombre: las fichas pueden tener anotaciones internas.
+    const params = viaZernio ? [biz.name, ...when] : [b.customer_name, biz.name, ...when];
 
     try {
-      const msgId = await sendWhatsApp(token, phoneId, b.customer_phone, templateName, lang, params);
+      const msgId = viaZernio
+        ? await zernioSendTemplate(integ!.zernio_account_id!, b.customer_phone, templateName, lang, params)
+        : await sendWhatsApp(token!, phoneId!, intlPhone(b.customer_phone), templateName, lang, params);
       await supabase.from("whatsapp_reminders_log").insert({
         booking_id: b.id, business_id: b.business_id, reminder_kind: "24h", status: "sent", provider_message_id: msgId,
       });
