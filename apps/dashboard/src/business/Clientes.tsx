@@ -7,6 +7,7 @@ import { formatDateTime } from "@reservas/shared";
 import { PageHeader, Spinner, Modal, StatusBadge, EmptyState, ConfirmDialog } from "../components/ui";
 import { HistorialTab } from "./ficha/HistorialTab";
 import { ClinicalGate, ResponsableBar } from "./ficha/AccesoClinico";
+import { PacienteConsentimientos } from "../components/ConsentRecords";
 import { EditarTab } from "./ficha/EditarTab";
 import { InformeTab } from "./ficha/InformeTab";
 import { ReciboTab } from "./ficha/ReciboTab";
@@ -288,7 +289,7 @@ function CustomerModal({ customer, onClose, onDeleted }: { customer: Customer; o
   const [savingNotes, setSavingNotes] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [tab, setTab] = useState<"historial" | "editar" | "informe" | "recibo" | "presupuestos" | "facturas" | "citas">("historial");
+  const [tab, setTab] = useState<"historial" | "editar" | "informe" | "recibo" | "consentimiento" | "presupuestos" | "facturas" | "citas">("historial");
 
   useEffect(() => { setNotes(customer.notes ?? ""); }, [customer]);
 
@@ -322,7 +323,7 @@ function CustomerModal({ customer, onClose, onDeleted }: { customer: Customer; o
           <div className="flex gap-1 border-b border-slate-200 dark:border-slate-800 mb-4 overflow-x-auto">
             {([
               ["historial", "Historial"], ["editar", "Editar"],
-              ["informe", "Informe"], ["recibo", "Recibo"],
+              ["informe", "Informe"], ["recibo", "Recibo"], ["consentimiento", "Consentimiento"],
             ] as const).map(([k, l]) => (
               <button key={k} type="button"
                 className={`px-3 py-2 text-sm font-medium whitespace-nowrap ${tab === k ? "border-b-2 border-brand-500 text-brand-600" : "text-slate-500 dark:text-slate-400"}`}
@@ -333,6 +334,7 @@ function CustomerModal({ customer, onClose, onDeleted }: { customer: Customer; o
           {tab === "editar" && <EditarTab customer={customer} onSaved={() => qc.invalidateQueries({ queryKey: ["customers", bid] })} />}
           {tab === "informe" && <ClinicalGate customer={customer} action="ver_informe"><InformeTab customer={customer} /></ClinicalGate>}
           {tab === "recibo" && <ReciboTab customer={customer} />}
+          {tab === "consentimiento" && <PacienteConsentimientos customerId={customer.id} />}
         </>
       ) : isAutonomo ? (
         <>

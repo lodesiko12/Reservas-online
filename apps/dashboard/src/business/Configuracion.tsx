@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
+import { ConsentCsvButton } from "../components/ConsentRecords";
 import { useAuth } from "../lib/auth";
 import { useBusinessId, useDiningSettings } from "./hooks";
 import { shortTime, businessBrandingSchema, businessReviewSchema, optionalText, BUSINESS_MESSAGE_MAX } from "@reservas/shared";
@@ -315,6 +316,15 @@ export function Configuracion() {
           <label className="label mt-4">Enlace a la política de privacidad (opcional)</label>
           <input className="input" value={consentUrl} onChange={(e) => setConsentUrl(e.target.value)} placeholder="https://tuweb.es/privacidad" />
           <button className="btn-primary mt-4" onClick={saveConsent} disabled={savingConsent}>{savingConsent ? "Guardando…" : "Guardar"}</button>
+          <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800">
+            <h3 className="text-sm font-semibold">Prueba de las aceptaciones</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Cada aceptación se guarda con fecha, hora, texto de la casilla y versión del documento
+              {(business as any)?.consent_version ? ` (versión vigente: ${(business as any).consent_version})` : ""}. No se puede editar ni borrar desde el panel.
+              En la ficha de cada paciente puedes descargar su justificante.
+            </p>
+            <ConsentCsvButton />
+          </div>
         </section>
       )}
 
