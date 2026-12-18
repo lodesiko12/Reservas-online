@@ -48,6 +48,7 @@ Todo el backend vive en **Supabase** (Postgres + Auth + RLS + Edge Functions + S
 │       ├── notify-waitlist           # Panel: avisa por WhatsApp que hay mesa
 │       ├── whatsapp-webhook          # Meta (sin JWT): mensajes entrantes y estados, valida X-Hub-Signature-256
 │       ├── zernio-webhook            # Zernio (sin JWT): mensajes y estados de negocios con whatsapp_provider=zernio, valida X-Zernio-Signature
+│       ├── zernio-sync               # Cron 5 min: salud de la conexión, recupera mensajes perdidos y borra adjuntos de más de 15 días
 │       ├── whatsapp-send             # Panel: contesta a una conversación de WhatsApp (texto libre, ventana de 24 h)
 │       ├── admin-create-business     # Super-admin: alta de negocio + staff
 │       ├── admin-business-users      # Super-admin: añadir/quitar/cambiar rol de usuarios de un negocio

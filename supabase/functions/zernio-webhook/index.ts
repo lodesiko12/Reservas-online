@@ -1,15 +1,13 @@
 // zernio-webhook — Avisos de Zernio (verify_jwt = false). Se valida X-Zernio-Signature
 // (HMAC-SHA256 en hex del cuerpo crudo con ZERNIO_WEBHOOK_SECRET) y se enruta por la cuenta.
-//   message.received            mensaje de un contacto (guarda y avisa por push, sin el texto)
+//   message.received            mensaje de un contacto (guarda, avisa por push sin el texto,
+//                               copia los adjuntos y atiende los botones Confirmar / Cancelar)
 //   message.sent                saliente: escrito desde la app del móvil o enviado por API
 //   message.delivered/read/failed  estado de entrega
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import webpush from "npm:web-push@3.6.7";
-import { isAllowedPushEndpoint } from "../_shared/pushEndpoint.ts";
-
-const VAPID_SUBJECT = "https://app.turnigo.es";
-// Los mensajes antiguos (sincronización del historial) no deben disparar avisos.
-const PUSH_MAX_AGE_MS = 10 * 60 * 1000;
+import { ingestZernioMessage, pushToStaff, PUSH_MAX_AGE_MS } from "../_shared/zernioIngest.ts";
+import { storeMedia } from "../_shared/zernioMedia.ts";
+import { zernioSendText } from "../_shared/zernio.ts";
 
 const service = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -18,6 +16,15 @@ const service = createClient(
 );
 
 const text = (body: string, status = 200) => new Response(body, { status, headers: { "Content-Type": "text/plain" } });
+
+// Zernio exige respuesta en menos de 5 s: lo lento (descargas, respuestas automáticas) va en segundo plano.
+// deno-lint-ignore no-explicit-any
+function background(p: Promise<any>) {
+  const guarded = p.catch((e) => console.error("background", (e as Error).message));
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt?.waitUntil) rt.waitUntil(guarded);
+}
 
 async function validSignature(secret: string, raw: string, header: string | null): Promise<boolean> {
   if (!header) return false;
@@ -31,56 +38,30 @@ async function validSignature(secret: string, raw: string, header: string | null
   return d === 0;
 }
 
-// deno-lint-ignore no-explicit-any
-function msgType(m: any): string {
-  const t = m?.attachments?.[0]?.type;
-  if (!t) return m?.text ? "text" : "other";
-  if (t === "file") return "document";
-  return ["image", "video", "audio", "sticker", "location", "document"].includes(t) ? t : "other";
-}
-
-// Identificador del contacto: el teléfono (solo dígitos) o, si WhatsApp lo oculta, el que venga.
-// deno-lint-ignore no-explicit-any
-function contactId(...candidates: any[]): string | null {
-  for (const c of candidates) {
-    const s = String(c ?? "").trim();
-    if (/^\+?[\d\s]{6,22}$/.test(s)) return s.replace(/\D/g, "");
-  }
-  for (const c of candidates) {
-    const s = String(c ?? "").trim();
-    if (/^[A-Za-z0-9._:-]{3,80}$/.test(s)) return s;
-  }
+/** Texto que identifica un botón de la plantilla: solo "Confirmar" / "Cancelar" exactos. */
+function buttonAction(s: unknown): "confirm" | "cancel" | null {
+  const t = String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z ]/g, "").trim();
+  if (["confirmar", "confirmar cita"].includes(t)) return "confirm";
+  if (["cancelar", "cancelar cita"].includes(t)) return "cancel";
   return null;
 }
 
-async function pushToStaff(businessId: string, conversationId: string, contactName: string | null) {
-  const pub = Deno.env.get("VAPID_PUBLIC_KEY");
-  const priv = Deno.env.get("VAPID_PRIVATE_KEY");
-  if (!pub || !priv) return;
-  webpush.setVapidDetails(VAPID_SUBJECT, pub, priv);
-  const { data: members } = await service.from("business_users").select("user_id").eq("business_id", businessId);
-  const ids = (members ?? []).map((m) => m.user_id);
-  if (!ids.length) return;
-  const { data: subs } = await service
-    .from("agency_push_subscriptions").select("id, endpoint, p256dh, auth").in("user_id", ids);
-  const payload = JSON.stringify({
-    title: "WhatsApp",
-    body: contactName ? `Tienes un mensaje nuevo de ${contactName}` : "Tienes un mensaje nuevo",
-    tag: `wa-${conversationId}`,
-    url: `/app/mensajes?c=${conversationId}`,
-  });
-  const dead: string[] = [];
-  await Promise.all((subs ?? []).map(async (s) => {
-    if (!isAllowedPushEndpoint(s.endpoint)) { dead.push(s.id); return; }
-    try {
-      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400 });
-    } catch (e) {
-      const code = (e as { statusCode?: number }).statusCode;
-      if (code === 404 || code === 410) dead.push(s.id);
-      else console.error("push error", code, (e as Error).message);
-    }
-  }));
-  if (dead.length) await service.from("agency_push_subscriptions").delete().in("id", dead);
+async function answerBookingReply(
+  businessId: string, accountId: string, zernioConvId: string, waId: string, action: "confirm" | "cancel",
+) {
+  const { data, error } = await service.rpc("whatsapp_booking_reply", { p_business_id: businessId, p_wa_id: waId, p_action: action });
+  if (error) { console.error("booking_reply", error.message); return; }
+  const r = Array.isArray(data) ? data[0] : data;
+  if (!r || !["confirmed", "cancelled"].includes(r.result)) return; // none / ambiguous / already: queda como chat normal
+  const { data: biz } = await service.from("businesses").select("timezone").eq("id", businessId).single();
+  const tz = biz?.timezone ?? "Europe/Madrid";
+  const when = new Date(r.starts_at);
+  const fecha = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: tz }).format(when);
+  const hora = new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: tz, hour12: false }).format(when);
+  const msg = r.result === "cancelled"
+    ? `Hemos cancelado tu cita del ${fecha} a las ${hora}. Si quieres reservar otra, escríbenos por aquí.`
+    : `Gracias, tu cita del ${fecha} a las ${hora} queda confirmada. ¡Te esperamos!`;
+  await zernioSendText(accountId, zernioConvId, msg); // el eco message.sent la guarda en el chat
 }
 
 Deno.serve(async (req) => {
@@ -119,45 +100,32 @@ Deno.serve(async (req) => {
     });
     return error ? text("db error", 500) : text("ok");
   }
-
   if (event !== "message.received" && event !== "message.sent") return text("ignored");
 
   const incoming = event === "message.received" && m.direction !== "outgoing";
-  const conv = p.conversation ?? {};
-  const waId = incoming
-    ? contactId(m.sender?.phoneNumber, conv.participantId, m.sender?.id, m.sender?.businessScopedUserId)
-    : contactId(conv.participantPhoneNumber, conv.participantId);
-  if (!waId) { console.error("mensaje sin contacto identificable"); return text("ignored"); }
-  const name: string | null = (incoming ? m.sender?.name : conv.participantName) || null;
-  const ts = m.sentAt ?? p.timestamp ?? new Date().toISOString();
-  const args = {
-    p_business_id: businessId, p_wa_id: waId, p_contact_name: name,
-    p_wa_message_id: messageId, p_msg_type: msgType(m), p_body: m.text ?? null, p_wa_timestamp: ts,
-  };
+  let r;
+  try { r = await ingestZernioMessage(service, businessId, m, p.conversation, incoming ? "in" : "out"); }
+  catch (e) { console.error((e as Error).message); return text("db error", 500); }
+  if (!r) return text("ignored");
 
-  let conversationId: string | null = null;
-  let isNew = false;
-  if (incoming) {
-    const { data, error } = await service.rpc("whatsapp_ingest_message", args);
-    if (error) { console.error("ingest error", error.message); return text("db error", 500); }
-    const row = Array.isArray(data) ? data[0] : data;
-    conversationId = row?.conversation_id ?? null;
-    isNew = !!row?.inserted;
-  } else {
-    const { data, error } = await service.rpc("whatsapp_ingest_outbound", args);
-    if (error) { console.error("ingest outbound error", error.message); return text("db error", 500); }
-    conversationId = data as string;
+  // Adjuntos: se copian al almacén privado en segundo plano.
+  if (r.inserted || !incoming) {
+    const att = m.attachments?.[0];
+    if (att?.url) background(storeMedia(service, businessId, r.waMessageId, String(accountId), att));
   }
 
-  const zernioConv = m.conversationId ?? conv.id;
-  if (conversationId && zernioConv) {
-    await service.from("whatsapp_conversations")
-      .update({ zernio_conversation_id: String(zernioConv) }).eq("id", conversationId);
-  }
-
-  if (incoming && isNew && conversationId && Date.now() - new Date(ts).getTime() < PUSH_MAX_AGE_MS) {
-    try { await pushToStaff(businessId, conversationId, name); }
-    catch (e) { console.error("push failed", (e as Error).message); }
+  if (incoming && r.inserted) {
+    if (Date.now() - new Date(r.ts).getTime() < PUSH_MAX_AGE_MS) {
+      background(pushToStaff(service, businessId, r.conversationId, r.name));
+    }
+    // Botones del recordatorio. Si Zernio no trae el texto del botón, se registra qué trae para ajustarlo.
+    const label = m.text || m.metadata?.button?.text || m.metadata?.buttonReply?.title || m.metadata?.quickReply?.title || m.metadata?.payload;
+    const action = buttonAction(label);
+    if (!label && m.metadata) console.log("mensaje sin texto, metadata:", JSON.stringify(Object.keys(m.metadata)));
+    const zernioConv = String(m.conversationId ?? p.conversation?.id ?? "");
+    if (action && zernioConv && Date.now() - new Date(r.ts).getTime() < 3600 * 1000) {
+      background(answerBookingReply(businessId, String(accountId), zernioConv, r.waId, action));
+    }
   }
   return text("ok");
 });

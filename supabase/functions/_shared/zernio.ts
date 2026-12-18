@@ -1,7 +1,7 @@
-// Envío de WhatsApp a través de Zernio (API v1). Lo usan whatsapp-send y whatsapp-reminders
-// para los negocios con businesses.whatsapp_provider = 'zernio'.
+// Envío de WhatsApp a través de Zernio (API v1). Lo usan whatsapp-send, whatsapp-reminders,
+// zernio-webhook y zernio-sync para los negocios con businesses.whatsapp_provider = 'zernio'.
 
-const BASE = "https://zernio.com/api/v1";
+export const ZERNIO_BASE = "https://zernio.com/api/v1";
 
 /** Teléfono en formato internacional sin '+'. Un número español de 9 cifras recibe el prefijo 34. */
 export function intlPhone(phone: string): string {
@@ -11,35 +11,54 @@ export function intlPhone(phone: string): string {
   return d;
 }
 
-async function post(path: string, body: unknown): Promise<string> {
+export function zernioKey(): string {
   const key = Deno.env.get("ZERNIO_API_KEY");
   if (!key) throw new Error("Falta el secreto ZERNIO_API_KEY.");
-  const res = await fetch(`${BASE}${path}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+  return key;
+}
+
+// deno-lint-ignore no-explicit-any
+async function call(method: "GET" | "POST", path: string, body?: unknown): Promise<any> {
+  const res = await fetch(`${ZERNIO_BASE}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${zernioKey()}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(15000),
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const e = data?.error;
-    throw new Error(`Zernio ${res.status}: ${typeof e === "string" ? e : e?.message ?? data?.message ?? "error al enviar"}`);
+    throw new Error(`Zernio ${res.status}: ${typeof e === "string" ? e : e?.message ?? data?.message ?? "error"}`);
   }
-  return data?.data?.messageId ?? data?.messageId ?? "";
+  return data;
 }
 
-/** Texto libre en una conversación existente (solo dentro de la ventana de 24 h). */
-export function zernioSendText(accountId: string, conversationId: string, message: string) {
-  return post(`/inbox/conversations/${encodeURIComponent(conversationId)}/messages`, { accountId, message });
+export const zernioGet = (path: string) => call("GET", path);
+
+/** Texto libre en una conversación existente (solo dentro de la ventana de 24 h). Devuelve el id del mensaje. */
+export async function zernioSendText(accountId: string, conversationId: string, message: string): Promise<string> {
+  const d = await call("POST", `/inbox/conversations/${encodeURIComponent(conversationId)}/messages`, { accountId, message });
+  return d?.data?.messageId ?? d?.messageId ?? "";
 }
 
 /** Plantilla aprobada a un teléfono (abre la conversación si no existe). */
-export function zernioSendTemplate(accountId: string, phone: string, templateName: string, lang: string, params: string[]) {
-  return post(`/inbox/conversations`, {
+export async function zernioSendTemplate(
+  accountId: string, phone: string, templateName: string, lang: string, params: string[],
+): Promise<{ messageId: string; conversationId: string }> {
+  const d = await call("POST", `/inbox/conversations`, {
     accountId,
     participantId: intlPhone(phone),
     templateName,
     templateLanguage: lang,
     templateParams: params,
   });
+  return {
+    messageId: d?.data?.messageId ?? d?.messageId ?? "",
+    conversationId: d?.data?.conversationId ?? d?.conversationId ?? "",
+  };
+}
+
+/** Marca la conversación como leída en WhatsApp (el paciente ve el doble check azul). */
+export async function zernioMarkRead(accountId: string, conversationId: string): Promise<void> {
+  await call("POST", `/inbox/conversations/${encodeURIComponent(conversationId)}/read`, { accountId });
 }

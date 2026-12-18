@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
 
     try {
       const msgId = viaZernio
-        ? await zernioSendTemplate(integ!.zernio_account_id!, b.customer_phone, templateName, lang, params)
+        ? (await zernioSendTemplate(integ!.zernio_account_id!, b.customer_phone, templateName, lang, params)).messageId
         : await sendWhatsApp(token!, phoneId!, intlPhone(b.customer_phone), templateName, lang, params);
       await supabase.from("whatsapp_reminders_log").insert({
         booking_id: b.id, business_id: b.business_id, reminder_kind: "24h", status: "sent", provider_message_id: msgId,

@@ -3516,6 +3516,11 @@ export type Database = {
           sent_by: string | null
           status: string
           wa_message_id: string | null
+          media_path: string | null
+          media_mime: string | null
+          media_name: string | null
+          media_expires_at: string | null
+          media_state: string | null
         }
         Insert: {
           body?: string | null
@@ -3529,6 +3534,11 @@ export type Database = {
           sent_by?: string | null
           status?: string
           wa_message_id?: string | null
+          media_path?: string | null
+          media_mime?: string | null
+          media_name?: string | null
+          media_expires_at?: string | null
+          media_state?: string | null
         }
         Update: {
           body?: string | null
@@ -3542,6 +3552,11 @@ export type Database = {
           sent_by?: string | null
           status?: string
           wa_message_id?: string | null
+          media_path?: string | null
+          media_mime?: string | null
+          media_name?: string | null
+          media_expires_at?: string | null
+          media_state?: string | null
         }
         Relationships: [
           {

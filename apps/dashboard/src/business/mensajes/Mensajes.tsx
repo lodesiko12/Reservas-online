@@ -7,7 +7,7 @@ import { fnError } from "../../lib/functionError";
 import { PageHeader, Spinner, EmptyState } from "../../components/ui";
 import { PushCard } from "../agencia/Avisos";
 import { useWaConversations, useWaMessages, type WaConversation, type WaMessage } from "./hooks";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, FileText } from "lucide-react";
 
 const WINDOW_MS = 24 * 3600 * 1000;
 const TYPE_LABEL: Record<string, string> = {
@@ -37,6 +37,22 @@ function fmtFull(iso: string, tz: string): string {
   return new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz, hour12: false }).format(new Date(iso));
 }
 
+/** Adjunto guardado (15 días): foto, audio, vídeo o documento, con enlace firmado de 1 h. */
+function MediaView({ m }: { m: WaMessage }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    supabase.storage.from("whatsapp-media").createSignedUrl(m.media_path!, 3600).then(({ data }) => { if (alive) setUrl(data?.signedUrl ?? null); });
+    return () => { alive = false; };
+  }, [m.media_path]);
+  if (!url) return <div className="text-xs opacity-70">Cargando archivo…</div>;
+  const mime = m.media_mime ?? "";
+  if (mime.startsWith("image/")) return <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="Imagen recibida" className="rounded-lg max-h-72 max-w-full" /></a>;
+  if (mime.startsWith("audio/")) return <audio controls src={url} className="max-w-full" />;
+  if (mime.startsWith("video/")) return <video controls src={url} className="rounded-lg max-h-72 max-w-full" />;
+  return <a href={url} target="_blank" rel="noreferrer" className="underline inline-flex items-center gap-1"><FileText size={14} strokeWidth={1.75} aria-hidden="true" /> {m.media_name || "Abrir documento"}</a>;
+}
+
 function StatusMark({ m }: { m: WaMessage }) {
   if (m.direction !== "out") return null;
   if (m.status === "failed") return <span className="text-red-200" title={m.error ?? ""}><AlertTriangle size={12} strokeWidth={1.75} aria-hidden="true" className="inline -mt-0.5" /> No enviado</span>;
@@ -55,8 +71,10 @@ function Bubble({ m, tz }: { m: WaMessage; tz: string }) {
       <div className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm shadow-sm ${out ? "bg-brand-500 text-white rounded-br-md" : "bg-white dark:bg-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-md"}`}>
         {media && m.msg_type !== "text" && m.body?.trim() && <div className="text-xs opacity-70 mb-0.5">{TYPE_LABEL[m.msg_type] ?? TYPE_LABEL.other}</div>}
         <div className={`whitespace-pre-wrap break-words ${media && !m.body?.trim() ? "italic opacity-80" : ""}`}>{content}</div>
-        {media && m.msg_type !== "text" && (
-          <div className="text-[11px] opacity-70 mt-0.5">Los adjuntos aún no se pueden ver aquí: ábrelo desde el móvil de la clínica.</div>
+        {m.media_state === "stored" && m.media_path && <div className="mt-1.5"><MediaView m={m} /></div>}
+        {m.media_state === "expired" && <div className="text-[11px] opacity-70 mt-0.5">Archivo eliminado: los adjuntos se conservan 15 días.</div>}
+        {media && m.msg_type !== "text" && m.media_state !== "stored" && m.media_state !== "expired" && (
+          <div className="text-[11px] opacity-70 mt-0.5">Este adjunto no se puede ver aquí: ábrelo desde el móvil de la clínica.</div>
         )}
         <div className={`text-[11px] mt-1 flex items-center gap-2 justify-end ${out ? "text-white/80" : "text-slate-400"}`}>
           <span>{fmtFull(m.created_at, tz)}</span>
@@ -81,6 +99,7 @@ export function Mensajes() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const viaZernio = (business as { whatsapp_provider?: string } | null)?.whatsapp_provider === "zernio";
 
   const { data: convs, isLoading } = useWaConversations();
   const { data: msgs, isLoading: loadingMsgs } = useWaMessages(selectedId);
@@ -94,6 +113,8 @@ export function Mensajes() {
     supabase.rpc("whatsapp_mark_read", { p_conversation_id: selected.id }).then(() => {
       qc.invalidateQueries({ queryKey: ["wa-convs", bid] });
     });
+    // Doble check azul para el paciente (solo negocios conectados por Zernio; si falla no pasa nada).
+    supabase.functions.invoke("whatsapp-send", { body: { conversation_id: selected.id, action: "read" } }).catch(() => {});
   }, [selected?.id, selected?.unread_count, bid, qc]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ block: "end" }); }, [msgs?.length, selectedId]);
@@ -114,6 +135,16 @@ export function Mensajes() {
     setSending(false);
     if (err || (data as { error?: string } | null)?.error) { setError(await fnError(err, data)); }
     else setText("");
+    qc.invalidateQueries({ queryKey: ["wa-msgs", bid] });
+    qc.invalidateQueries({ queryKey: ["wa-convs", bid] });
+  }
+
+  async function reopen() {
+    if (!selected || sending) return;
+    setSending(true); setError(null);
+    const { data, error: err } = await supabase.functions.invoke("whatsapp-send", { body: { conversation_id: selected.id, action: "reopen" } });
+    setSending(false);
+    if (err || (data as { error?: string } | null)?.error) setError(await fnError(err, data));
     qc.invalidateQueries({ queryKey: ["wa-msgs", bid] });
     qc.invalidateQueries({ queryKey: ["wa-convs", bid] });
   }
@@ -190,9 +221,10 @@ export function Mensajes() {
 
               <div className="border-t border-slate-200 dark:border-slate-700 p-3">
                 {!open ? (
-                  <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-3 py-2">
-                    Han pasado más de 24 h desde el último mensaje de esta persona. WhatsApp solo permite responder libremente durante 24 h: cuando vuelva a escribir podrás contestar aquí.
-                  </p>
+                  <div className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-3 py-2 space-y-2">
+                    <p>Han pasado más de 24 h desde el último mensaje de esta persona. WhatsApp solo permite responder libremente durante 24 h: puedes contestar desde el móvil, esperar a que escriba, o reabrir la conversación con un mensaje de plantilla (se cobra por mensaje).</p>
+                    {viaZernio && <button className="btn-ghost text-xs" onClick={reopen} disabled={sending}>{sending ? "Enviando…" : "Reabrir con plantilla"}</button>}
+                  </div>
                 ) : (
                   <div className="flex items-end gap-2">
                     <textarea
