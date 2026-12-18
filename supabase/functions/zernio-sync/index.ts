@@ -57,8 +57,8 @@ Deno.serve(async (req) => {
 
   for (const row of rows ?? []) {
     const accountId = row.zernio_account_id as string;
+    const a = accounts.find((x) => (x._id ?? x.id) === accountId);
     if (!out.healthError) {
-      const a = accounts.find((x) => (x._id ?? x.id) === accountId);
       const bad = !a || a.isActive === false || (a.platformStatus && a.platformStatus !== "active") ||
         a.needsReconnection === true || (a.metadata?.metaStatus && a.metadata.metaStatus !== "CONNECTED");
       if (!dry) {
@@ -94,16 +94,31 @@ Deno.serve(async (req) => {
         const ml = await zernioGet(
           `/inbox/conversations/${encodeURIComponent(cid)}/messages?accountId=${encodeURIComponent(accountId)}&limit=${MESSAGES}&sortOrder=desc`);
         const msgs = ml?.messages ?? ml?.data ?? [];
-        if (dry) { sample.message = shape(msgs[0] ?? {}); break; }
-        const ids = msgs.map((m: { platformMessageId?: string; id?: string }) => String(m.platformMessageId ?? m.id ?? "")).filter(Boolean);
+        if (dry) sample.message = shape(msgs[0] ?? {});
+        // La lista de mensajes de Zernio tiene otra forma que el webhook: se normaliza a la del webhook.
+        // deno-lint-ignore no-explicit-any
+        const norm = msgs.map((m: any) => ({
+          ...m,
+          platformMessageId: m.platformMessageId ?? m.id,
+          text: m.text ?? m.message ?? null,
+          sentAt: m.sentAt ?? m.createdAt,
+          sender: m.sender ?? { phoneNumber: m.senderPhoneNumber, id: m.senderId, name: m.senderName },
+        }));
+        if (dry) { sample.directions = [...new Set(msgs.map((m: { direction?: string }) => m.direction))]; sample.idPrefix = String(norm[0]?.platformMessageId ?? "").slice(0, 5); break; }
+        const ids = norm.map((m: { platformMessageId?: string }) => String(m.platformMessageId ?? "")).filter(Boolean);
         if (!ids.length) continue;
         const { data: have } = await service.from("whatsapp_messages")
           .select("wa_message_id").eq("business_id", row.business_id).in("wa_message_id", ids);
         const known = new Set((have ?? []).map((h) => h.wa_message_id));
+        // Solo se recuperan mensajes posteriores a la conexión y de las últimas 48 h: el historial
+        // anterior no se importa a Turnigo.
+        const connectedAt = new Date(a?.metadata?.connectedAt ?? 0).getTime();
+        const cutoff = Math.max(connectedAt, Date.now() - 48 * 3600 * 1000);
         // Del más antiguo al más reciente, para que la vista previa quede con el último.
-        for (const m of [...msgs].reverse()) {
-          const id = String(m.platformMessageId ?? m.id ?? "");
+        for (const m of [...norm].reverse()) {
+          const id = String(m.platformMessageId ?? "");
           if (!id || known.has(id)) continue;
+          if (!m.sentAt || new Date(m.sentAt).getTime() < cutoff) continue;
           const r = await ingestZernioMessage(service, row.business_id, m, { ...c, id: cid, participantId: c.participantId });
           if (!r?.inserted) continue;
           out.recovered = (out.recovered as number) + 1;
