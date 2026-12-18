@@ -22,6 +22,8 @@ export type PublicBusiness = {
   consent_url: string | null;
   // Casilla aparte y opcional: conformidad para recibir la petición de reseña por correo.
   review_consent_required: boolean;
+  // Pide el motivo de consulta (problemática a trabajar) antes de reservar; solo lo verá la profesional.
+  consultation_reason_required: boolean;
 };
 
 export type PublicProfessional = { id: string; name: string; color: string };
@@ -169,6 +171,8 @@ export type BookingInput = {
   review_consent?: boolean;
   /** Solo en servicios con opción online. */
   modality?: Modality;
+  /** Motivo de consulta (negocios que lo exigen). */
+  consultation_reason?: string;
 };
 
 export type BookingResult = {

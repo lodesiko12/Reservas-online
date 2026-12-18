@@ -33,6 +33,8 @@ type Body = {
   review_consent?: boolean;
   // modalidad de la sesión en servicios con opción online.
   modality?: string;
+  // motivo de consulta (negocios con consultation_reason_required): dato de salud, va a su propia tabla.
+  consultation_reason?: string;
 };
 
 const MODALITY_LABEL: Record<string, string> = { presencial: "Presencial", online: "Online" };
@@ -67,7 +69,7 @@ Deno.serve(async (req) => {
 
   // Modo encargo: el email es opcional (el canal habitual es el teléfono/WhatsApp).
   const { data: bizRow } = await supabase.from("businesses")
-    .select("order_mode, consent_required, consent_text, review_consent_required").eq("id", business_id).maybeSingle();
+    .select("order_mode, consent_required, consent_text, review_consent_required, consultation_reason_required").eq("id", business_id).maybeSingle();
   const orderMode = !!bizRow?.order_mode;
   // Consentimiento de confidencialidad: se exige en el servidor (no solo en la casilla del widget)
   // y se guarda con el texto vigente, para tener constancia de qué aceptó y cuándo.
@@ -86,6 +88,12 @@ Deno.serve(async (req) => {
         ? "Faltan campos obligatorios o no son válidos (nombre, teléfono; el email, si lo indicas, debe ser válido)."
         : "Faltan campos obligatorios o no son válidos (nombre, teléfono, email).",
     }, 400);
+  }
+  // Motivo de consulta: se exige en el servidor (no solo en el formulario) antes de crear nada.
+  const reasonRaw = cleanOptionalText(body.consultation_reason, 1000);
+  const needsReason = !!bizRow?.consultation_reason_required && !isRestaurant && !orderMode;
+  if (needsReason && reasonRaw.length < 3) {
+    return json({ error: "Indica el motivo de consulta (la problemática a trabajar)." }, 400);
   }
   const lastName = cleanOptionalText(body.last_name, 100);
   const notes = cleanOptionalText(body.notes, 1000) || undefined;
@@ -148,6 +156,21 @@ Deno.serve(async (req) => {
       console.error("consent save error:", consentErr.message);
       await supabase.from("bookings").delete().eq("id", booking.id);
       return json({ error: "No se pudo registrar la aceptación. Inténtalo de nuevo." }, 500);
+    }
+  }
+
+  // 1b-bis) Motivo de consulta: tabla clinica aparte (solo la ve quien tiene acceso clínico al paciente).
+  // Si es obligatorio y no se puede guardar, se deshace la reserva igual que con el consentimiento.
+  if (reasonRaw && !isRestaurant && booking.customer_id) {
+    const { error: reasonErr } = await supabase.from("booking_consultation_reasons").insert({
+      booking_id: booking.id, business_id, customer_id: booking.customer_id, reason: reasonRaw,
+    });
+    if (reasonErr) {
+      console.error("consultation reason save error:", reasonErr.message);
+      if (needsReason) {
+        await supabase.from("bookings").delete().eq("id", booking.id);
+        return json({ error: "No se pudo registrar el motivo de consulta. Inténtalo de nuevo." }, 500);
+      }
     }
   }
 

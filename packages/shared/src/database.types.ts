@@ -554,6 +554,30 @@ export type Database = {
         }
         Relationships: []
       }
+      booking_consultation_reasons: {
+        Row: {
+          booking_id: string
+          business_id: string
+          created_at: string
+          customer_id: string
+          reason: string
+        }
+        Insert: {
+          booking_id: string
+          business_id: string
+          created_at?: string
+          customer_id: string
+          reason: string
+        }
+        Update: {
+          booking_id?: string
+          business_id?: string
+          created_at?: string
+          customer_id?: string
+          reason?: string
+        }
+        Relationships: []
+      }
       business_notifications: {
         Row: {
           booking_id: string | null
@@ -1380,6 +1404,7 @@ export type Database = {
           name: string
           online_orders: boolean
           online_booking_notifications: boolean
+          consultation_reason_required: boolean
           whatsapp_inbox_enabled: boolean
           whatsapp_provider: string
           order_mode: boolean
@@ -1413,6 +1438,7 @@ export type Database = {
           name: string
           online_orders?: boolean
           online_booking_notifications?: boolean
+          consultation_reason_required?: boolean
           whatsapp_inbox_enabled?: boolean
           whatsapp_provider?: string
           order_mode?: boolean
@@ -1446,6 +1472,7 @@ export type Database = {
           name?: string
           online_orders?: boolean
           online_booking_notifications?: boolean
+          consultation_reason_required?: boolean
           whatsapp_inbox_enabled?: boolean
           whatsapp_provider?: string
           order_mode?: boolean
@@ -2310,7 +2337,6 @@ export type Database = {
           name: string
           online_max_covers: number | null
           pacing_enabled: boolean
-          slot_chaining: boolean
           slot_interval_min: number
           start_time: string
           updated_at: string
@@ -2332,7 +2358,6 @@ export type Database = {
           name: string
           online_max_covers?: number | null
           pacing_enabled?: boolean
-          slot_chaining?: boolean
           slot_interval_min?: number
           start_time: string
           updated_at?: string
@@ -2354,7 +2379,6 @@ export type Database = {
           name?: string
           online_max_covers?: number | null
           pacing_enabled?: boolean
-          slot_chaining?: boolean
           slot_interval_min?: number
           start_time?: string
           updated_at?: string
@@ -2740,7 +2764,6 @@ export type Database = {
           max_orders_per_slot: number | null
           min_order_amount: number
           prep_minutes: number
-          slot_chaining: boolean
           slot_interval_min: number
           updated_at: string
         }
@@ -2752,7 +2775,6 @@ export type Database = {
           max_orders_per_slot?: number | null
           min_order_amount?: number
           prep_minutes?: number
-          slot_chaining?: boolean
           slot_interval_min?: number
           updated_at?: string
         }
@@ -2764,7 +2786,6 @@ export type Database = {
           max_orders_per_slot?: number | null
           min_order_amount?: number
           prep_minutes?: number
-          slot_chaining?: boolean
           slot_interval_min?: number
           updated_at?: string
         }
@@ -4343,13 +4364,13 @@ export type Database = {
           consent_text: string
           consent_url: string
           review_consent_required: boolean
+          consultation_reason_required: boolean
           id: string
           logo_url: string
           name: string
           online_orders: boolean
           order_mode: boolean
           primary_color: string
-          slot_chaining: boolean
           slot_interval_min: number
           timezone: string
           type: Database["public"]["Enums"]["business_type"]

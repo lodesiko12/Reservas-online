@@ -344,6 +344,7 @@ function FormStep({
   const [email, setEmail] = useState("");
   const [notes, setNotes] = useState("");
   const [consent, setConsent] = useState(false);
+  const [reason, setReason] = useState("");
   const [reviewConsent, setReviewConsent] = useState(false);
   // Servicios con opción online: el paciente elige cómo quiere la sesión (obligatorio).
   const [modality, setModality] = useState<Modality | null>(null);
@@ -355,7 +356,10 @@ function FormStep({
   const asksReview = business.review_consent_required && !business.order_mode;
   const validation = validateBookingContact({ name, lastName, phone, email, notes });
   const asksModality = service.online_available;
-  const valid = validation.success && (!needsConsent || consent) && (!asksModality || !!modality);
+  // Motivo de consulta: obligatorio en los negocios que lo piden (no en restaurante ni encargos).
+  const asksReason = business.consultation_reason_required && !business.order_mode;
+  const reasonOk = !asksReason || reason.trim().length >= 3;
+  const valid = validation.success && (!needsConsent || consent) && (!asksModality || !!modality) && reasonOk;
 
   async function submit() {
     onError(null);
@@ -369,6 +373,10 @@ function FormStep({
     }
     if (asksModality && !modality) {
       onError("Elige si quieres la sesión presencial u online.");
+      return;
+    }
+    if (!reasonOk) {
+      onError("Indica el motivo de consulta (la problemática a trabajar).");
       return;
     }
     setSaving(true);
@@ -387,6 +395,7 @@ function FormStep({
         consent: needsConsent ? true : undefined,
         review_consent: asksReview && reviewConsent ? true : undefined,
         modality: asksModality && modality ? modality : undefined,
+        consultation_reason: asksReason ? reason.trim() : undefined,
       });
       onDone(r);
     } catch (e: any) {
@@ -441,6 +450,14 @@ function FormStep({
         <label>Email *</label>
         <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="tu@email.com" inputMode="email" />
       </div>
+      {asksReason && (
+        <div className="field">
+          <label>Motivo de consulta (problemática a trabajar) *</label>
+          <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3}
+            placeholder="Cuéntanos brevemente qué te gustaría trabajar" maxLength={1000} />
+          <p className="hint">Solo lo verá tu psicóloga.</p>
+        </div>
+      )}
       <div className="field">
         <label>Notas (opcional)</label>
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Algo que debamos saber" maxLength={NOTES_MAX} />

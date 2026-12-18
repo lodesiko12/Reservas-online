@@ -5,6 +5,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { useBookings, useProfessionals, type Booking } from "./hooks";
 import { fetchScheduleWarnings } from "./bookingWarnings";
+import { ConsultationReason } from "./ConsultationReason";
 import { useMeetings, attendeesLabel, MeetingModal, type Meeting } from "./meetings";
 import {
   ymdInTz, addDaysYmd, zonedDayRange, formatTime, formatDate,
@@ -740,6 +741,7 @@ function BookingModal({ booking, tz, trackPayments, onClose, onChanged }: {
           } />
         )}
         {booking.notes && <Row k={orderMode ? "Dedicatoria / alergias" : "Notas"} v={booking.notes} />}
+        {booking.type === "citas" && !orderMode && <ConsultationReason bookingId={booking.id} customerId={booking.customer_id} />}
       </div>
 
       {booking.type === "restaurante" && booking.table_combo_id && (
