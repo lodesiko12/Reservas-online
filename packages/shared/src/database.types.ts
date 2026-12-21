@@ -4456,6 +4456,7 @@ export type Database = {
         Args: { p_key: string; p_max: number; p_window_seconds: number }
         Returns: boolean
       }
+      merge_customers: { Args: { p_keep: string; p_remove: string }; Returns: Json }
       recount_customer: { Args: { cid: string }; Returns: undefined }
       replace_business_hours_from_sync: {
         Args: { p_business_id: string; p_rows: Json }

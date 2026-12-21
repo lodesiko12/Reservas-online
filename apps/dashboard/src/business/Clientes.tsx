@@ -7,6 +7,7 @@ import { formatDateTime } from "@reservas/shared";
 import { PageHeader, Spinner, Modal, StatusBadge, EmptyState, ConfirmDialog } from "../components/ui";
 import { HistorialTab } from "./ficha/HistorialTab";
 import { ClinicalGate, ResponsableBar } from "./ficha/AccesoClinico";
+import { DuplicatesModal, MergeCustomersModal, useDuplicatePairs } from "./ficha/FusionarPacientes";
 import { PacienteConsentimientos } from "../components/ConsentRecords";
 import { EditarTab } from "./ficha/EditarTab";
 import { InformeTab } from "./ficha/InformeTab";
@@ -14,7 +15,7 @@ import { ReciboTab } from "./ficha/ReciboTab";
 import { PresupuestosTab } from "./ficha/PresupuestosTab";
 import { FacturasTab } from "./ficha/FacturasTab";
 import { CitasTab } from "./ficha/CitasTab";
-import { CheckCircle2, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, Trash2, Upload, GitMerge } from "lucide-react";
 
 /** Parser CSV mínimo: soporta comillas, comas y saltos de línea dentro de campos. */
 function parseCsv(text: string): string[][] {
@@ -64,6 +65,8 @@ export function Clientes() {
   const [importing, setImporting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [toDelete, setToDelete] = useState<Customer | null>(null);
+  const [showDup, setShowDup] = useState(false);
+  const dup = useDuplicatePairs(bid);
 
   const { data: customers, isLoading } = useQuery({
     queryKey: ["customers", bid, q],
@@ -89,6 +92,9 @@ export function Clientes() {
       <PageHeader title="Clientes" subtitle="Histórico y ficha de cada cliente"
         actions={
           <div className="flex gap-2">
+            <button className="btn-ghost" onClick={() => setShowDup(true)}>
+              Posibles duplicados{dup.pairs.length > 0 && <span className="badge ml-1.5 bg-amber-100 text-amber-700">{dup.pairs.length}</span>}
+            </button>
             <button className="btn-ghost" onClick={() => setImporting(true)}><Upload size={15} strokeWidth={1.75} aria-hidden="true" /> Importar CSV</button>
             <button className="btn-primary" onClick={() => setCreating(true)}>+ Nuevo cliente</button>
           </div>
@@ -132,6 +138,7 @@ export function Clientes() {
 
       {sel && <CustomerModal customer={sel} onClose={() => setSel(null)} onDeleted={() => setSel(null)} />}
       {importing && <ImportCsvModal bid={bid} onClose={() => setImporting(false)} />}
+      {showDup && <DuplicatesModal dup={dup} onClose={() => setShowDup(false)} />}
       {creating && <NewCustomerModal bid={bid} onClose={() => setCreating(false)} />}
       <ConfirmDialog
         open={!!toDelete}
@@ -289,6 +296,7 @@ function CustomerModal({ customer, onClose, onDeleted }: { customer: Customer; o
   const [savingNotes, setSavingNotes] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [merging, setMerging] = useState(false);
   const [tab, setTab] = useState<"historial" | "editar" | "informe" | "recibo" | "consentimiento" | "presupuestos" | "facturas" | "citas">("historial");
 
   useEffect(() => { setNotes(customer.notes ?? ""); }, [customer]);
@@ -316,6 +324,11 @@ function CustomerModal({ customer, onClose, onDeleted }: { customer: Customer; o
         <div className="card p-3 text-center"><div className="text-2xl font-bold text-red-600">{customer.no_show_count}</div><div className="text-xs text-slate-500 dark:text-slate-400">No-shows</div></div>
         <div className="card p-3 text-center"><div className="text-sm font-semibold mt-1">{customer.phone ?? "—"}</div><div className="text-xs text-slate-500 dark:text-slate-400">{customer.email ?? "Sin email"}</div></div>
       </div>
+
+      <div className="flex justify-end mb-3">
+        <button className="btn-ghost text-xs" onClick={() => setMerging(true)}><GitMerge size={14} strokeWidth={1.75} aria-hidden="true" /> Fusionar con otro paciente…</button>
+      </div>
+      {merging && <MergeCustomersModal a={customer} onClose={() => setMerging(false)} onMerged={() => { setMerging(false); onClose(); }} />}
 
       {isPsicologo ? (
         <>
