@@ -3710,6 +3710,7 @@ export type Database = {
           p_last_name: string
           p_name: string
           p_modality?: string
+          p_customer_id?: string
           p_notes?: string
           p_phone: string
           p_professional_id?: string
@@ -3726,6 +3727,7 @@ export type Database = {
           p_last_name: string
           p_name: string
           p_modality?: string
+          p_customer_id?: string
           p_notes?: string
           p_option_id?: string
           p_phone: string

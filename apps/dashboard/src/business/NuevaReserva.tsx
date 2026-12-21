@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { useServices, useProfessionals, useServiceProfessionals } from "./hooks";
@@ -114,7 +115,7 @@ type FoundCustomer = { id: string; full_name: string; last_name: string | null; 
  * teléfono y email del formulario. Busca por nombre, apellidos, teléfono o email (todas las
  * palabras escritas deben aparecer en alguno de esos campos).
  */
-function CustomerSearch({ bid, onPick }: { bid: string; onPick: (c: FoundCustomer) => void }) {
+function CustomerSearch({ bid, onPick, onClear }: { bid: string; onPick: (c: FoundCustomer) => void; onClear: () => void }) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<FoundCustomer[]>([]);
   const [loading, setLoading] = useState(false);
@@ -147,7 +148,7 @@ function CustomerSearch({ bid, onPick }: { bid: string; onPick: (c: FoundCustome
           <span className="badge bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
             {picked.full_name} {picked.last_name ?? ""}{picked.phone ? ` · ${picked.phone}` : ""}
           </span>
-          <button type="button" className="btn-ghost text-xs" onClick={() => setPicked(null)}>Cambiar</button>
+          <button type="button" className="btn-ghost text-xs" onClick={() => { setPicked(null); onClear(); }}>Cambiar</button>
         </div>
       ) : (
         <>
@@ -170,7 +171,11 @@ function CustomerSearch({ bid, onPick }: { bid: string; onPick: (c: FoundCustome
           )}
         </>
       )}
-      <p className="text-xs text-slate-400 dark:text-slate-500 mt-2">Opcional. Si es un paciente nuevo, rellena los datos directamente.</p>
+      <p className="text-xs text-slate-400 dark:text-slate-500 mt-2">
+        {picked
+          ? "La cita será de este paciente. Si cambias o añades su nombre, teléfono o email abajo, se guardarán en su ficha (no se crea otro paciente)."
+          : "Opcional. Si es un paciente nuevo, rellena los datos directamente."}
+      </p>
     </div>
   );
 }
@@ -209,6 +214,7 @@ function NuevaReservaCitas() {
   const bid = business?.id ?? "";
   const tz = business?.timezone ?? "Europe/Madrid";
   const nav = useNavigate();
+  const qc = useQueryClient();
   const { data: services } = useServices();
   const { data: pros } = useProfessionals();
   const { data: links } = useServiceProfessionals();
@@ -224,6 +230,8 @@ function NuevaReservaCitas() {
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [emailStatus, setEmailStatus] = useState<EmailStatus>("none");
+  // Paciente elegido en el buscador: la cita es de ese paciente y lo que se edite se guarda en su ficha.
+  const [customerId, setCustomerId] = useState("");
   // Consentimiento de confidencialidad (negocios que lo exigen): la psicóloga confirma que el paciente lo aceptó.
   const needsConsent = !!business?.consent_required;
   const [consentOk, setConsentOk] = useState(false);
@@ -300,6 +308,7 @@ function NuevaReservaCitas() {
       p_phone: form.phone.trim(), p_email: form.email.trim(),
       p_notes: form.notes.trim() || undefined,
       p_modality: asksModality && modality ? modality : undefined,
+      p_customer_id: customerId || undefined,
     };
     const { data, error } = freeTime
       ? await supabase.rpc("create_manual_booking_free_time", {
@@ -332,6 +341,7 @@ function NuevaReservaCitas() {
     const st = await sendConfirmationEmail((data as any).locator, form.email);
     setSaving(false);
     setEmailStatus(st);
+    qc.invalidateQueries({ queryKey: ["customers", bid] });
     setOk((data as any).locator);
     setTimeout(() => nav("/app/agenda"), st === "failed" ? 3000 : 1200);
   }
@@ -412,9 +422,16 @@ function NuevaReservaCitas() {
             </>
           )}
         </div>
-        <CustomerSearch bid={bid} onPick={(c) => setForm((f: typeof form) => ({
-          ...f, name: c.full_name, last_name: c.last_name ?? "", phone: c.phone ?? "", email: c.email ?? "",
-        }))} />
+        <CustomerSearch bid={bid}
+          onPick={(c) => {
+            setCustomerId(c.id);
+            setForm((f: typeof form) => ({ ...f, name: c.full_name, last_name: c.last_name ?? "", phone: c.phone ?? "", email: c.email ?? "" }));
+          }}
+          onClear={() => {
+            // «Cambiar»: se descarta el paciente y los datos que se copiaron de él, para no crear uno nuevo sin querer.
+            setCustomerId("");
+            setForm((f: typeof form) => ({ ...f, name: "", last_name: "", phone: "", email: "" }));
+          }} />
         <CustomerFields form={form} setForm={setForm} />
         {needsConsent && (
           <label className="card p-5 flex items-start gap-3 text-sm cursor-pointer">
