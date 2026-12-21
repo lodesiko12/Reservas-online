@@ -99,7 +99,6 @@ export function Mensajes() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const viaZernio = (business as { whatsapp_provider?: string } | null)?.whatsapp_provider === "zernio";
 
   const { data: convs, isLoading } = useWaConversations();
   const { data: msgs, isLoading: loadingMsgs } = useWaMessages(selectedId);
@@ -135,16 +134,6 @@ export function Mensajes() {
     setSending(false);
     if (err || (data as { error?: string } | null)?.error) { setError(await fnError(err, data)); }
     else setText("");
-    qc.invalidateQueries({ queryKey: ["wa-msgs", bid] });
-    qc.invalidateQueries({ queryKey: ["wa-convs", bid] });
-  }
-
-  async function reopen() {
-    if (!selected || sending) return;
-    setSending(true); setError(null);
-    const { data, error: err } = await supabase.functions.invoke("whatsapp-send", { body: { conversation_id: selected.id, action: "reopen" } });
-    setSending(false);
-    if (err || (data as { error?: string } | null)?.error) setError(await fnError(err, data));
     qc.invalidateQueries({ queryKey: ["wa-msgs", bid] });
     qc.invalidateQueries({ queryKey: ["wa-convs", bid] });
   }
@@ -222,8 +211,7 @@ export function Mensajes() {
               <div className="border-t border-slate-200 dark:border-slate-700 p-3">
                 {!open ? (
                   <div className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-3 py-2 space-y-2">
-                    <p>Han pasado más de 24 h desde el último mensaje de esta persona. WhatsApp solo permite responder libremente durante 24 h: puedes contestar desde el móvil, esperar a que escriba, o reabrir la conversación con un mensaje de plantilla (se cobra por mensaje).</p>
-                    {viaZernio && <button className="btn-ghost text-xs" onClick={reopen} disabled={sending}>{sending ? "Enviando…" : "Reabrir con plantilla"}</button>}
+                    <p>Han pasado más de 24 h desde el último mensaje de esta persona. WhatsApp solo permite responder libremente durante 24 h: puedes contestar desde el móvil de la clínica, o esperar a que vuelva a escribir.</p>
                   </div>
                 ) : (
                   <div className="flex items-end gap-2">
